@@ -13,7 +13,7 @@ A full-stack datasette plugin combines:
 
 ## Core Dependencies
 
-**Python**: `datasette>=1.0a23`, `datasette-plugin-router>=0.0.1a2`, `datasette-vite>=0.0.1a2`, `pydantic>=2`, `python-ulid>=3`, `sqlite-migrate>=0.1b0`, `sqlite-utils>=3.38`
+**Python**: `datasette>=1.0a23`, `datasette-plugin-router>=0.0.1a2`, `datasette-vite>=0.0.1a3`, `pydantic>=2`, `python-ulid>=3`, `sqlite-migrate>=0.1b0`, `sqlite-utils>=3.38`
 
 **Node**: `svelte ^5.43.8`, `vite ^7.2.4`, `@sveltejs/vite-plugin-svelte ^6.2.1`, `openapi-fetch ^0.17.0`, `openapi-typescript ^7.13.0`, `json-schema-to-typescript ^15.0.4`, `typescript ~5.9.3`, `svelte-check`, `prettier`, `prettier-plugin-svelte`
 
@@ -65,6 +65,36 @@ async def api_create(datasette, request, database: str, body: Annotated[RequestM
 
 ### Multi-Entry-Point Vite Build
 Each page has its own entry point (`src/pages/{page}/index.ts`) that mounts a Svelte component to `#app-root`. Vite builds separate bundles per page, keeping page loads fast.
+
+### Content Scripts (injecting into existing Datasette pages)
+If your plugin needs to inject JS/CSS into *existing* Datasette pages (rather than owning the full template), use `vite_js_urls()` and `vite_css_urls()` instead of `vite_entry()`. These return structured data for Datasette's `extra_js_urls` and `extra_css_urls` hooks:
+
+```python
+from datasette import hookimpl
+from datasette_vite import vite_js_urls, vite_css_urls
+
+VITE_DEV_PATH = os.environ.get("VITE_DEV_PATH")
+
+@hookimpl
+def extra_js_urls(datasette):
+    return vite_js_urls(
+        datasette=datasette,
+        entrypoint="src/main.ts",
+        plugin_package="my_datasette_plugin",
+        vite_dev_path=VITE_DEV_PATH,
+    )
+
+@hookimpl
+def extra_css_urls(datasette):
+    return vite_css_urls(
+        datasette=datasette,
+        entrypoint="src/main.ts",
+        plugin_package="my_datasette_plugin",
+        vite_dev_path=VITE_DEV_PATH,
+    )
+```
+
+`vite_js_urls()` returns `[{"url": "...", "module": True}]` dicts. In dev mode it includes the Vite client script; in prod mode it resolves hashed filenames from the manifest. `vite_css_urls()` returns CSS URL strings (empty list in dev mode since Vite injects CSS via JS).
 
 ### Svelte 5 Runes (not Svelte 4)
 Use `$state()`, `$derived()`, `$effect()`, `$props()` — not `export let`, `$:`, or `onMount`.
